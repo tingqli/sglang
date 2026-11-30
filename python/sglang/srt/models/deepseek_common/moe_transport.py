@@ -27,7 +27,11 @@ from sglang.srt.layers.dp_attention import (
 from sglang.srt.layers.layer_boundary.ops import attn_cp_interleave_reduce_scatter
 from sglang.srt.layers.layer_boundary.output import DeferredFinalize
 from sglang.srt.layers.layer_boundary.row_transport import ComputeTransport
-from sglang.srt.layers.moe import get_moe_a2a_backend, should_use_dp_reduce_scatterv
+from sglang.srt.layers.moe import (
+    get_moe_a2a_backend,
+    mmtp_moe,
+    should_use_dp_reduce_scatterv,
+)
 from sglang.srt.runtime_context import get_forward, get_parallel
 from sglang.srt.utils import get_bool_env_var, is_hip
 
@@ -118,6 +122,9 @@ class MoeRowTransport(ComputeTransport):
                 not _use_cp
                 and get_parallel().attn_dp_size > 1
                 and get_moe_a2a_backend().is_none()
+                # MegaMoeTPGfx942 (SGLANG_AMD_TP_MOE_IMPL=mmtp) gathers and sums
+                # this rank's rows itself.
+                and not mmtp_moe.enabled()
             )
         )
         _use_tp_attn_a2a_scatter = (

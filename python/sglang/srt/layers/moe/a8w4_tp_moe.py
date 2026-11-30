@@ -21,7 +21,7 @@ import torch
 logger = logging.getLogger(__name__)
 
 _PKG = "aiter.ops.flydsl.kernels._ovl.a8w4_tp"
-_IMPLS = ("a16wmix", "a8w4")
+_IMPLS = ("a16wmix", "a8w4", "mmtp")
 _SHARED = ("none", "fused", "split")
 
 
@@ -33,11 +33,20 @@ def impl() -> str:
 
 
 def enabled() -> bool:
-    return impl() == "a8w4"
+    """The a8w4 op runs the TP MoE: per rank (a8w4), or as MegaMoeTPGfx942, which sums over the ranks too (mmtp,
+    mmtp_moe)."""
+    return impl() in ("a8w4", "mmtp")
 
 
 def shared_mode() -> str:
-    value = os.environ.get("SGLANG_AMD_A8W4_SHARED", "").strip().lower() or "none"
+    value = os.environ.get("SGLANG_AMD_A8W4_SHARED", "").strip().lower()
+    if impl() == "mmtp":
+        # MegaMoeTPGfx942's output is complete: the shared expert must be one of its experts.
+        if value not in ("", "fused"):
+            raise ValueError(f"SGLANG_AMD_TP_MOE_IMPL=mmtp runs the shared expert in the op: "
+                             f"SGLANG_AMD_A8W4_SHARED={value!r}, expected fused or unset")
+        return "fused"
+    value = value or "none"
     if value not in _SHARED:
         raise ValueError(f"SGLANG_AMD_A8W4_SHARED={value!r}, expected one of {_SHARED}")
     return value

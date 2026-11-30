@@ -25,6 +25,7 @@ from sglang.srt.layers.layer_boundary.row_transport import (
 )
 from sglang.srt.layers.moe import (
     get_moe_a2a_backend,
+    mmtp_moe,
     post_experts_output_is_complete,
 )
 from sglang.srt.layers.quantization.mxfp4_flashinfer_trtllm_moe import (
@@ -501,7 +502,9 @@ class MoeTransport(MoeRowTransport):
     def __init__(self, layer, hidden_states, forward_batch, call, rows):
         self.source_rows = hidden_states.shape[0]
         self.rows = rows
-        if (rows.group is None) != (not get_moe_a2a_backend().is_none()):
+        # An a2a combine, or a TP MoE that sums itself (SGLANG_AMD_TP_MOE_IMPL=mmtp), owes no sum.
+        owes_no_sum = not get_moe_a2a_backend().is_none() or mmtp_moe.enabled()
+        if (rows.group is None) != owes_no_sum:
             raise ValueError("MoE backend does not match its transport output contract")
         cp = TokenAxis.ATTN_CP in rows.source.sharded
         super().__init__(

@@ -724,7 +724,17 @@ def is_moe_input_scattered_across_dp_ranks() -> bool:
         not get_moe_a2a_backend().is_none()
         or should_use_flashinfer_cutlass_moe_fp4_allgather()
         or get_parallel().dwdp_size > 1
+        # MegaMoeTPGfx942 (mmtp_moe) gathers and scatters this rank's rows itself.
+        or (_tp_moe_sums_itself() and get_parallel().attn_dp_size > 1)
     )
+
+
+def _tp_moe_sums_itself() -> bool:
+    """SGLANG_AMD_TP_MOE_IMPL=mmtp: each MoE layer is one MegaMoeTPGfx942, whose output is summed over the MoE-TP
+    group (mmtp_moe)."""
+    from sglang.srt.layers.moe import mmtp_moe
+
+    return mmtp_moe.enabled()
 
 
 def should_use_dp_reduce_scatterv():
@@ -767,6 +777,8 @@ def post_experts_output_is_complete(*, is_tp_path: bool) -> bool:
     step runs a sum that is still owed is decided separately.
     """
     if get_parallel().dwdp_size > 1:
+        return True
+    if _tp_moe_sums_itself():
         return True
     if should_use_flashinfer_cutlass_moe_fp4_allgather():
         # The standard dispatcher all-gathers tokens and reduce-scatters the

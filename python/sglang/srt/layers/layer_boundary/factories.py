@@ -58,6 +58,7 @@ from sglang.srt.layers.layer_boundary.residual.add_norm import (
 from sglang.srt.layers.layer_boundary.row_transport import RowTransport
 from sglang.srt.layers.layer_boundary.stage import StageBoundary
 from sglang.srt.layers.moe import is_moe_input_scattered_across_dp_ranks
+from sglang.srt.layers.moe import mmtp_moe
 from sglang.srt.runtime_context import get_exec, get_parallel
 
 _use_ag_after_qlora = envs.SGLANG_USE_AG_AFTER_QLORA.get()
@@ -190,8 +191,14 @@ def _resolve_ffn(
         group = SumGroup.MOE_OUTPUT
     else:
         group = SumGroup.ATTN_TP if on_attention_rows else SumGroup.TP
-    # An FFN that writes the next stream itself hands on a complete output.
-    complete = on_rank_rows or update.writes_stream or output_complete
+    # An FFN that writes the next stream itself hands on a complete output, as
+    # does a TP MoE that sums its output itself (SGLANG_AMD_TP_MOE_IMPL=mmtp).
+    complete = (
+        on_rank_rows
+        or update.writes_stream
+        or output_complete
+        or (sparse and mmtp_moe.enabled())
+    )
     if variant is BatchVariant.SEQUENCE_PARALLEL:
         return (
             StageContract(
