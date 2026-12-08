@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional, Self
+from typing import TYPE_CHECKING, Optional
 
 import msgspec
 import torch
@@ -10,6 +10,9 @@ import torch
 from sglang.srt.layers.logprob_processor import compute_spec_logprobs
 
 if TYPE_CHECKING:
+    # typing.Self is Python 3.11+; the ROCm build still runs 3.10 (annotations only).
+    from typing import Self
+
     from sglang.srt.layers.logits_processor import LogitsProcessorOutput
     from sglang.srt.managers.schedule_batch import ScheduleBatch
 
